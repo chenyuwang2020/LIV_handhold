@@ -1,19 +1,24 @@
 <launch>
-  <node 
+  <arg name="rviz_enable" default="false" />
+  <arg name="config_file" default="$(find mvs_ros_driver)/config/left_camera_trigger.yaml" />
+  <arg name="respawn_enable" default="true" />
+
+  <node
     pkg="mvs_ros_driver"
     type="grabImgWithTrigger"
     name="mvs_camera_trigger"
-    args="$(find mvs_ros_driver)/config/left_camera_trigger.yaml"
-    respawn="true"
+    args="$(arg config_file)"
+    respawn="$(arg respawn_enable)"
     output="screen"
   />
-  
- <node 
-    pkg="rviz"
-    type="rviz"
-    name="rviz"
-    args="-d $(find mvs_ros_driver)/rviz_cfg/mvs_camera.rviz"
-  />
-      launch-prefix="gdb -ex run --args"
+
+  <group if="$(arg rviz_enable)">
+    <node
+      pkg="rviz"
+      type="rviz"
+      name="rviz"
+      args="-d $(find mvs_ros_driver)/rviz_cfg/mvs_camera.rviz"
+    />
+  </group>
 
 </launch>

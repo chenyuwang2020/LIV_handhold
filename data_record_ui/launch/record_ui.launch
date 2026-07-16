@@ -1,0 +1,17 @@
+<launch>
+  <arg name="bag_dir" default="$(env HOME)/bags" />
+  <arg name="camera_topic" default="/left_camera/image" />
+  <arg name="lidar_topic" default="/livox/lidar" />
+  <arg name="imu_topic" default="/livox/imu" />
+
+  <node
+    pkg="data_record_ui"
+    type="record_ui.py"
+    name="data_record_ui"
+    output="screen">
+    <param name="bag_dir" value="$(arg bag_dir)" />
+    <param name="camera_topic" value="$(arg camera_topic)" />
+    <param name="lidar_topic" value="$(arg lidar_topic)" />
+    <param name="imu_topic" value="$(arg imu_topic)" />
+  </node>
+</launch>

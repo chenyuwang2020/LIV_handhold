@@ -246,11 +246,15 @@ else(ROS_EDITION STREQUAL "ROS2")
   )
 
   ## make sure the livox_lidar_sdk_shared library is installed
-  find_library(LIVOX_LIDAR_SDK_LIBRARY liblivox_lidar_sdk_shared.so /usr/local/lib REQUIRED)
+  set(LIVOX_SDK_ROOT "/usr/local" CACHE PATH "Livox SDK2 installation prefix")
+  find_library(LIVOX_LIDAR_SDK_LIBRARY NAMES livox_lidar_sdk_shared
+    HINTS "${LIVOX_SDK_ROOT}/lib" REQUIRED)
+  get_filename_component(LIVOX_LIDAR_SDK_LIBRARY_DIR "${LIVOX_LIDAR_SDK_LIBRARY}" DIRECTORY)
 
   ##
   find_path(LIVOX_LIDAR_SDK_INCLUDE_DIR
-    NAMES "livox_lidar_api.h" "livox_lidar_def.h"
+    NAMES livox_lidar_api.h
+    HINTS "${LIVOX_SDK_ROOT}/include"
     REQUIRED)
 
   ## PCL library
@@ -279,10 +283,11 @@ else(ROS_EDITION STREQUAL "ROS2")
     src/call_back/livox_lidar_callback.cpp
   )
 
-  target_include_directories(${PROJECT_NAME} PRIVATE ${livox_sdk_INCLUDE_DIRS})
+  set_target_properties(${PROJECT_NAME} PROPERTIES
+    INSTALL_RPATH "${LIVOX_LIDAR_SDK_LIBRARY_DIR}")
 
   # get include directories of custom msg headers
-  if(HUMBLE_ROS STREQUAL "humble")
+  if(HUMBLE_ROS STREQUAL "humble" OR "$ENV{ROS_DISTRO}" STREQUAL "humble")
     rosidl_get_typesupport_target(cpp_typesupport_target
     ${LIVOX_INTERFACES} "rosidl_typesupport_cpp")
     target_link_libraries(${PROJECT_NAME} "${cpp_typesupport_target}")

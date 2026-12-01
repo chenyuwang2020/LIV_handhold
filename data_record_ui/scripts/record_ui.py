@@ -10,9 +10,14 @@ import time
 from datetime import datetime
 
 import cv2
-import rospy
+import rclpy
+from ament_index_python.packages import get_package_share_directory
 from cv_bridge import CvBridge, CvBridgeError
 from PyQt5 import QtCore, QtGui, QtWidgets
+from rclpy.executors import SingleThreadedExecutor
+from rclpy.qos import qos_profile_sensor_data
+from rclpy.signals import SignalHandlerOptions
+from rclpy.utilities import remove_ros_args
 from sensor_msgs.msg import Image
 
 
@@ -21,12 +26,6 @@ ANSI_ESCAPE_RE = re.compile(r"\x1B\[[0-?]*[ -/]*[@-~]")
 
 def strip_ansi(text):
     return ANSI_ESCAPE_RE.sub("", text)
-
-
-def resolve_package_path(package_name):
-    return subprocess.check_output(
-        ["rospack", "find", package_name], text=True
-    ).strip()
 
 
 class ManagedProcess(QtCore.QObject):
@@ -134,7 +133,7 @@ class RecordControlWindow(QtWidgets.QMainWindow):
     image_ready = QtCore.pyqtSignal(QtGui.QImage)
     camera_log_message = QtCore.pyqtSignal(str)
 
-    def __init__(self):
+    def __init__(self, node):
         super().__init__()
         self.setWindowTitle("Sensor Record UI")
         self.resize(1500, 920)
@@ -144,16 +143,9 @@ class RecordControlWindow(QtWidgets.QMainWindow):
         self.last_image_stamp = 0.0
         self.last_image_drawn = 0.0
 
-        self.mvs_package_path = resolve_package_path("mvs_ros_driver")
-        self.livox_package_path = resolve_package_path("livox_ros_driver2")
-        self.camera_launch = os.path.join(
-            self.mvs_package_path, "launch", "mvs_camera_trigger.launch"
-        )
-        self.lidar_launch = os.path.join(
-            self.livox_package_path, "launch_ROS1", "msg_MID360.launch"
-        )
+        mvs_package_path = get_package_share_directory("mvs_ros_driver")
         self.default_camera_config_path = os.path.join(
-            self.mvs_package_path, "config", "left_camera_trigger.yaml"
+            mvs_package_path, "config", "left_camera_trigger.yaml"
         )
         self.runtime_config_dir = os.path.join(
             os.path.expanduser("~"), ".data_record_ui"
@@ -169,12 +161,13 @@ class RecordControlWindow(QtWidgets.QMainWindow):
         )
         self.camera_config = self._load_camera_config(self.camera_config_source_path)
 
-        self.camera_topic = rospy.get_param(
-            "~camera_topic", self._normalize_topic(self.camera_config["TopicName"])
-        )
-        self.lidar_topic = rospy.get_param("~lidar_topic", "/livox/lidar")
-        self.imu_topic = rospy.get_param("~imu_topic", "/livox/imu")
-        self.bag_dir = os.path.expanduser(rospy.get_param("~bag_dir", "~/bags"))
+        self.camera_topic = node.declare_parameter(
+            "camera_topic", self._normalize_topic(self.camera_config["TopicName"])
+        ).value
+        self.lidar_topic = node.declare_parameter("lidar_topic", "/livox/lidar").value
+        self.imu_topic = node.declare_parameter("imu_topic", "/livox/imu").value
+        self.bag_dir = os.path.expanduser(node.declare_parameter("bag_dir", "~/bags").value)
+        self.lidar_config = node.declare_parameter("lidar_config", "").value
         os.makedirs(self.bag_dir, exist_ok=True)
 
         self.camera_process = ManagedProcess("Camera", self)
@@ -184,12 +177,11 @@ class RecordControlWindow(QtWidgets.QMainWindow):
         self._build_ui()
         self._connect_signals()
 
-        self.image_subscriber = rospy.Subscriber(
-            self.camera_topic,
+        self.image_subscriber = node.create_subscription(
             Image,
+            self.camera_topic,
             self._handle_image,
-            queue_size=1,
-            buff_size=2 ** 24,
+            qos_profile_sensor_data,
         )
 
         self.state_timer = QtCore.QTimer(self)
@@ -650,6 +642,7 @@ class RecordControlWindow(QtWidgets.QMainWindow):
 
     def start_camera(self):
         camera_config = self._collect_camera_config_from_controls()
+        camera_config["TopicName"] = self.camera_topic
         if (
             camera_config["ExposureAutoMode"] == 2
             and camera_config["AutoExposureTimeLower"]
@@ -675,10 +668,10 @@ class RecordControlWindow(QtWidgets.QMainWindow):
         )
         self.camera_process.start(
             [
-                "roslaunch",
-                self.camera_launch,
-                "rviz_enable:=false",
-                "respawn_enable:=false",
+                "ros2",
+                "launch",
+                "mvs_ros_driver",
+                "mvs_camera_trigger.launch.py",
                 f"config_file:={self.runtime_camera_config_path}",
             ]
         )
@@ -688,7 +681,10 @@ class RecordControlWindow(QtWidgets.QMainWindow):
         self.camera_process.stop(timeout=6.0)
 
     def start_lidar(self):
-        self.lidar_process.start(["roslaunch", self.lidar_launch])
+        command = ["ros2", "launch", "livox_ros_driver2", "msg_MID360_launch.py"]
+        if self.lidar_config:
+            command.append(f"user_config_path:={os.path.expanduser(self.lidar_config)}")
+        self.lidar_process.start(command)
         self.refresh_state()
 
     def stop_lidar(self):
@@ -699,22 +695,25 @@ class RecordControlWindow(QtWidgets.QMainWindow):
             return
 
         os.makedirs(self.bag_dir, exist_ok=True)
-        bag_prefix = os.path.join(
-            self.bag_dir, f"record_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+        bag_path = os.path.join(
+            self.bag_dir, f"record_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}"
         )
-        self.current_bag_path = f"{bag_prefix}.bag"
         started = self.record_process.start(
             [
-                "rosbag",
+                "ros2",
+                "bag",
                 "record",
-                "-O",
-                bag_prefix,
+                "--storage",
+                "mcap",
+                "--output",
+                bag_path,
                 self.lidar_topic,
                 self.imu_topic,
                 self.camera_topic,
             ]
         )
         if started:
+            self.current_bag_path = bag_path
             self.append_record_log(f"[Rosbag] Recording to {self.current_bag_path}")
         self.refresh_state()
 
@@ -783,24 +782,30 @@ class RecordControlWindow(QtWidgets.QMainWindow):
             QtWidgets.QApplication.processEvents()
             time.sleep(0.1)
 
-        self.image_subscriber.unregister()
         event.accept()
 
 
 def main():
-    app = QtWidgets.QApplication(sys.argv)
-    signal.signal(signal.SIGINT, lambda *_args: app.quit())
-
-    rospy.init_node("data_record_ui", disable_signals=True)
-
+    rclpy.init(args=sys.argv, signal_handler_options=SignalHandlerOptions.NO)
+    app = QtWidgets.QApplication(remove_ros_args(sys.argv))
+    node = rclpy.create_node("data_record_ui")
+    executor = SingleThreadedExecutor()
     try:
-        window = RecordControlWindow()
-    except Exception as exc:
-        QtWidgets.QMessageBox.critical(None, "Sensor Record UI", str(exc))
-        return 1
-
-    window.show()
-    return app.exec_()
+        window = RecordControlWindow(node)
+        executor.add_node(node)
+        ros_thread = threading.Thread(target=executor.spin)
+        ros_thread.start()
+        try:
+            signal.signal(signal.SIGINT, lambda *_args: window.close())
+            signal.signal(signal.SIGTERM, lambda *_args: window.close())
+            window.show()
+            return app.exec_()
+        finally:
+            executor.shutdown()
+            ros_thread.join()
+    finally:
+        node.destroy_node()
+        rclpy.try_shutdown()
 
 
 if __name__ == "__main__":

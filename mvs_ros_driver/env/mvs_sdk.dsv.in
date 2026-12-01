@@ -1,0 +1,3 @@
+prepend-non-duplicate;LD_LIBRARY_PATH;@MVS_LIBRARY_DIR@
+set-if-unset;MVCAM_SDK_PATH;@MVS_ROOT@
+set-if-unset;MVCAM_COMMON_RUNENV;@MVS_ROOT@/lib

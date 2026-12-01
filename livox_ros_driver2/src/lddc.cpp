@@ -27,6 +27,7 @@
 #include "comm/comm.h"
 
 #include <inttypes.h>
+#include <cstdlib>
 #include <iostream>
 #include <iomanip>
 #include <math.h>
@@ -114,7 +115,10 @@ namespace livox_ros
       }
     }
 #endif
-    munmap(pointt, sizeof(time_stamp) * 1);
+    if (pointt) {
+      __atomic_store_n(&pointt->low, 0, __ATOMIC_RELAXED);
+      munmap(pointt, sizeof(time_stamp));
+    }
     std::cout << "lddc destory!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" << std::endl;
   }
 
@@ -184,7 +188,6 @@ namespace livox_ros
       PollingLidarImuData(lidar_id, lidar);
     }
   }
-  bool isOpended = false;
   void Lddc::PollingLidarPointCloudData(uint8_t index, LidarDevice *lidar)
   {
     LidarDataQueue *p_queue = &lidar->data;
@@ -193,30 +196,28 @@ namespace livox_ros
       return;
     }
 
-    //******************************************************************** add code
-    if (isOpended == false)
+    if (!pointt)
     {
-      const char *user_name = getlogin();
-      std::string path_for_time_stamp = "/home/" + std::string(user_name) + "/timeshare";
-
-      const char *shared_file_name = path_for_time_stamp.c_str();
-      int fd = open(shared_file_name, O_CREAT | O_RDWR | O_TRUNC, 0666);
-      if (fd == -1)
+      const char *home = std::getenv("HOME");
+      if (home && *home)
       {
-        ROS_ERROR("open failed\n");
-        isOpended = false;
+        const std::string path = std::string(home) + "/timeshare";
+        const int fd = open(path.c_str(), O_CREAT | O_RDWR | O_CLOEXEC, 0600);
+        if (fd >= 0)
+        {
+          if (ftruncate(fd, sizeof(time_stamp)) == 0)
+          {
+            void *mapped = mmap(nullptr, sizeof(time_stamp), PROT_READ | PROT_WRITE,
+                                MAP_SHARED, fd, 0);
+            if (mapped != MAP_FAILED)
+            {
+              pointt = static_cast<time_stamp *>(mapped);
+            }
+          }
+          close(fd);
+        }
       }
-      else
-      {
-        ROS_ERROR("open code: %d\n", fd);
-        isOpended = true;
-      }
-      lseek(fd, sizeof(time_stamp) * 1, SEEK_SET);
-      write(fd, "", 1);
-      pointt = (time_stamp *)mmap(NULL, sizeof(time_stamp) * 1,
-                                  PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     }
-    //********************************************************************
 
     while (!lds_->IsRequestExit() && !QueueIsEmpty(p_queue))
     {
@@ -277,11 +278,11 @@ namespace livox_ros
       PointCloud2 cloud;
       uint64_t timestamp = 0;
       InitPointcloud2Msg(pkg, cloud, timestamp);
+      if (pointt)
+      {
+        __atomic_store_n(&pointt->low, timestamp, __ATOMIC_RELAXED);
+      }
       PublishPointcloud2Data(index, timestamp, cloud);
-      pointt->low = timestamp;
-      // printf("****************timestamp=%ld\n", timestamp);
-
-      ROS_ERROR("pointt->low=%ld\n", pointt->low);
     }
   }
 
@@ -298,19 +299,12 @@ namespace livox_ros
       }
 
       CustomMsg livox_msg;
-      uint64_t timestamp = 0;
       InitCustomMsg(livox_msg, pkg, index);
       FillPointsToCustomMsg(livox_msg, pkg);
-      
-      if (!pkg.points.empty())
+      if (pointt)
       {
-        timestamp = pkg.base_time;
+        __atomic_store_n(&pointt->low, livox_msg.timebase, __ATOMIC_RELAXED);
       }
-      pointt->low = timestamp;
-      // ROS_ERROR("Custom Point: %f\n", pointt->low*0.000000001);
-             // printf("****************timestamp=%ld\n", timestamp);
-      // ROS_ERROR("****************PublishCustomPointcloud\n");
-
       PublishCustomPointData(livox_msg, index);
     }
   }
@@ -345,7 +339,6 @@ namespace livox_ros
       FillPointsToPclMsg(pkg, cloud);
       PublishPclData(index, timestamp, cloud);
 
-      ROS_ERROR("****************PublishPclMsg\n");
     }
     return;
   }

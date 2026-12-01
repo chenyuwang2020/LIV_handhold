@@ -1,18 +1,18 @@
 #include "MvCameraControl.h"
 #include <cv_bridge/cv_bridge.h>
-#include <image_transport/image_transport.h>
 #include <iostream>
 #include <opencv2/opencv.hpp>
-#include <pthread.h>
-#include <chrono>
-#include <ros/ros.h>
+#include <rclcpp/rclcpp.hpp>
+#include <sensor_msgs/msg/image.hpp>
+#include <std_msgs/msg/header.hpp>
+#include <cstdlib>
+#include <memory>
+#include <vector>
 #include <stdio.h>
 #include <unistd.h>
 #include <fcntl.h>
-#include <sys/ipc.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
-#include <signal.h>
 
 using namespace std;
 
@@ -20,7 +20,6 @@ struct time_stamp {
   int64_t high;
   int64_t low;
 };
-time_stamp *pointt;
 
 enum PixelFormat : unsigned int {
   RGB8 = 0x02180014,
@@ -29,11 +28,7 @@ enum PixelFormat : unsigned int {
   BayerGB12Packed = 0x010C002C,
   BayerGB8 = 0x0108000A
 };
-// unsigned int g_nPayloadSize = 0;
-bool is_undistorted = true;
-bool exit_flag = false;
-int width, height;
-image_transport::Publisher pub;
+const auto logger = rclcpp::get_logger("mvs_ros_driver");
 std::vector<PixelFormat> PIXEL_FORMAT = { RGB8, BayerRG8, BayerRG12Packed, BayerGB12Packed, BayerGB8 };
 std::string ExposureAutoStr[3] = {"Off", "Once", "Continues"};
 std::string GammaSlectorStr[3] = {"User", "sRGB", "Off"};
@@ -76,7 +71,7 @@ void setParams(void *handle, const std::string &params_file) {
   cv::FileStorage Params(params_file, cv::FileStorage::READ);
   if (!Params.isOpened()) {
     string msg = "Failed to open settings file at:" + params_file;
-    ROS_ERROR_STREAM(msg.c_str());
+    RCLCPP_ERROR_STREAM(logger, msg.c_str());
     exit(-1);
   }
   image_scale = Params["image_scale"];   
@@ -96,13 +91,13 @@ void setParams(void *handle, const std::string &params_file) {
       std::string msg = "Set ExposureAutoMode: " + ExposureAutoStr[ExposureAutoMode];
 
   if (MV_OK == nRet) {
-    ROS_INFO_STREAM(msg.c_str());
+    RCLCPP_INFO_STREAM(logger, msg.c_str());
   } else {
     if(ExposureAutoMode == 2) {
-      ROS_WARN_STREAM("Fail to set Exposure Auto Mode to Continues");
+      RCLCPP_WARN_STREAM(logger, "Fail to set Exposure Auto Mode to Continues");
     }
     else {
-      ROS_INFO_STREAM(msg.c_str());
+      RCLCPP_INFO_STREAM(logger, msg.c_str());
     }
   }
 
@@ -113,18 +108,18 @@ void setParams(void *handle, const std::string &params_file) {
       std::string msg =
           "Set Exposure Time Lower: " + std::to_string(ExposureTimeLower) +
           "us";
-      ROS_INFO_STREAM(msg.c_str());
+      RCLCPP_INFO_STREAM(logger, msg.c_str());
     } else {
-      ROS_ERROR_STREAM("Fail to set Exposure Time Lower");
+      RCLCPP_ERROR_STREAM(logger, "Fail to set Exposure Time Lower");
     }
     nRet = MV_CC_SetAutoExposureTimeUpper(handle, ExposureTimeUpper);
     if (MV_OK == nRet) {
       std::string msg =
           "Set Exposure Time Upper: " + std::to_string(ExposureTimeUpper) +
           "us";
-      ROS_INFO_STREAM(msg.c_str());
+      RCLCPP_INFO_STREAM(logger, msg.c_str());
     } else {
-      ROS_ERROR_STREAM("Fail to set Exposure Time Upper");
+      RCLCPP_ERROR_STREAM(logger, "Fail to set Exposure Time Upper");
     }
   }
 
@@ -134,9 +129,9 @@ void setParams(void *handle, const std::string &params_file) {
     if (MV_OK == nRet) {
       std::string msg =
           "Set Exposure Time: " + std::to_string(ExposureTime) + "us";
-      ROS_INFO_STREAM(msg.c_str());
+      RCLCPP_INFO_STREAM(logger, msg.c_str());
     } else {
-      ROS_ERROR_STREAM("Fail to set Exposure Time");
+      RCLCPP_ERROR_STREAM(logger, "Fail to set Exposure Time");
     }
   }
 
@@ -144,178 +139,163 @@ void setParams(void *handle, const std::string &params_file) {
 
   if (MV_OK == nRet) {
     std::string msg = "Set Gain Auto: " + GainAutoStr[GainAuto];
-    ROS_INFO_STREAM(msg.c_str());
+    RCLCPP_INFO_STREAM(logger, msg.c_str());
   } else {
-    ROS_ERROR_STREAM("Fail to set Gain auto mode");
+    RCLCPP_ERROR_STREAM(logger, "Fail to set Gain auto mode");
   }
 
   if (GainAuto == 0) {
     nRet = MV_CC_SetGain(handle, Gain);
     if (MV_OK == nRet) {
       std::string msg = "Set Gain: " + std::to_string(Gain);
-      ROS_INFO_STREAM(msg.c_str());
+      RCLCPP_INFO_STREAM(logger, msg.c_str());
     } else {
-      ROS_ERROR_STREAM("Fail to set Gain");
+      RCLCPP_ERROR_STREAM(logger, "Fail to set Gain");
     }
   }
 
   nRet = MV_CC_SetGammaSelector(handle, GammaSlector);
   if (MV_OK == nRet) {
     std::string msg = "Set GammaSlector: " + GammaSlectorStr[GammaSlector];
-    ROS_INFO_STREAM(msg.c_str());
+    RCLCPP_INFO_STREAM(logger, msg.c_str());
   } else {
-    ROS_ERROR_STREAM("Fail to set GammaSlector");
+    RCLCPP_ERROR_STREAM(logger, "Fail to set GammaSlector");
   }
 
   nRet = MV_CC_SetGamma(handle, Gamma);
   if (MV_OK == nRet) {
     std::string msg = "Set Gamma: " + std::to_string(Gamma);
-    ROS_INFO_STREAM(msg.c_str());
+    RCLCPP_INFO_STREAM(logger, msg.c_str());
   } else {
-    ROS_ERROR_STREAM("Fail to set Gamma");
+    RCLCPP_ERROR_STREAM(logger, "Fail to set Gamma");
   }
 }
 
-void SignalHandler(int signal) {
-  if (signal == SIGINT) {  // 捕捉 Ctrl + C 触发的 SIGINT 信号
-    fprintf(stderr, "\nReceived Ctrl+C, exiting...\n");
-    exit_flag = true;    // 设置退出标志
-  }
-}
-
-void SetupSignalHandler() {
-  struct sigaction sigIntHandler;
-  sigIntHandler.sa_handler = SignalHandler; // 设置处理函数
-  sigemptyset(&sigIntHandler.sa_mask);      // 清空信号屏蔽集
-  sigIntHandler.sa_flags = 0;
-  sigaction(SIGINT, &sigIntHandler, NULL);
-}
-
-static void *WorkThread(void *pUser) {
-  int nRet = MV_OK;
-
-  MVCC_INTVALUE stParam;
-  memset(&stParam, 0, sizeof(MVCC_INTVALUE));
-  nRet = MV_CC_GetIntValue(pUser, "PayloadSize", &stParam);
-  if (MV_OK != nRet) {
-    printf("Get PayloadSize fail! nRet [0x%x]\n", nRet);
-    return NULL;
-  }
-
-  MV_FRAME_OUT_INFO_EX stImageInfo = {0};
-  MV_CC_PIXEL_CONVERT_PARAM stConvertParam = {0};
-  
-  unsigned char* pData = (unsigned char *)malloc(sizeof(unsigned char) * stParam.nCurValue * 3);
-  unsigned char* pDataForBGR = (unsigned char*)malloc(sizeof(unsigned char) * stParam.nCurValue * 3);
-
-  if (pData == nullptr || pDataForBGR == nullptr) {
-    printf("Memory allocation failed!\n");
-    if (pData) free(pData);
-    if (pDataForBGR) free(pDataForBGR);
-    return nullptr;
-  }
-
-  while (!exit_flag && ros::ok()) {
-
-    nRet = MV_CC_GetOneFrameTimeout(pUser, pData, stParam.nCurValue * 3, &stImageInfo, 1000);
-    if (nRet == MV_OK) {
-      
-      ros::Time rcv_time;
-      if(trigger_enable && pointt != MAP_FAILED && pointt->low != 0)
-      {
-        // 赋值共享内存中的时间戳给相机帧
-        int64_t b = pointt->low;
-        double time_pc = b / 1000000000.0;
-        rcv_time = ros::Time(time_pc);
-      }
-      else
-      {
-        rcv_time = ros::Time::now();
-      }
-     
-      // std::string debug_msg;
-      // debug_msg = "GetOneFrame,nFrameNum[" +
-      //             std::to_string(stImageInfo.nFrameNum) + "], FrameTime:" +
-      //             std::to_string(rcv_time.toSec());
-      // ROS_INFO_STREAM(debug_msg.c_str());
-
-      stConvertParam.nWidth = stImageInfo.nWidth;
-      stConvertParam.nHeight = stImageInfo.nHeight;
-      stConvertParam.pSrcData = pData;
-      stConvertParam.nSrcDataLen = stParam.nCurValue * 3; 
-      stConvertParam.enSrcPixelType = stImageInfo.enPixelType;
-      stConvertParam.enDstPixelType = PixelType_Gvsp_RGB8_Packed;
-      stConvertParam.pDstBuffer = pDataForBGR;
-      stConvertParam.nDstBufferSize = stParam.nCurValue * 3;
-      nRet = MV_CC_ConvertPixelType(pUser, &stConvertParam);
-      if (MV_OK != nRet)
-      {
-        printf("MV_CC_ConvertPixelType failed! nRet [%x], skipping this frame\n", nRet);
-        continue;
-      }
-      cv::Mat srcImage;
-      srcImage = cv::Mat(stImageInfo.nHeight, stImageInfo.nWidth, CV_8UC3, pDataForBGR);
-
-      // cv::Mat srcImage;
-      // srcImage = cv::Mat(stImageInfo.nHeight, stImageInfo.nWidth, CV_8UC3, pData);
-      if (image_scale > 0.0) {
-        cv::resize(srcImage, srcImage, cv::Size(srcImage.cols * image_scale, srcImage.rows * image_scale), cv::INTER_LINEAR);
-      } else {
-        printf("Invalid image_scale: %f. Skipping resize.\n", image_scale);
-      }
-      sensor_msgs::ImagePtr msg = cv_bridge::CvImage(std_msgs::Header(), "rgb8", srcImage).toImageMsg();
-      msg->header.stamp = rcv_time;
-      pub.publish(msg);
+class LidarTimestamp {
+public:
+  ~LidarTimestamp() {
+    if (mapping_) {
+      munmap(mapping_, sizeof(time_stamp));
     }
   }
 
-  if (pData) {
-    free(pData);
-    pData = nullptr;
+  int64_t read() {
+    if (!mapping_) {
+      const char *home = std::getenv("HOME");
+      if (!home || !*home) {
+        return 0;
+      }
+      const std::string path = std::string(home) + "/timeshare";
+      const int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
+      if (fd < 0) {
+        return 0;
+      }
+      struct stat status {};
+      if (fstat(fd, &status) == 0 && status.st_size >= sizeof(time_stamp)) {
+        void *mapped = mmap(nullptr, sizeof(time_stamp), PROT_READ, MAP_SHARED, fd, 0);
+        if (mapped != MAP_FAILED) {
+          mapping_ = static_cast<time_stamp *>(mapped);
+        }
+      }
+      close(fd);
+    }
+    return mapping_ ? __atomic_load_n(&mapping_->low, __ATOMIC_RELAXED) : 0;
   }
 
-  if (pDataForBGR)
-  {
-    free(pDataForBGR);
-    pDataForBGR = nullptr;
+private:
+  time_stamp *mapping_{nullptr};
+};
+
+struct CameraHandle {
+  ~CameraHandle() {
+    if (grabbing) {
+      MV_CC_StopGrabbing(handle);
+    }
+    if (opened) {
+      MV_CC_CloseDevice(handle);
+    }
+    if (handle) {
+      MV_CC_DestroyHandle(handle);
+    }
   }
 
+  void *handle{nullptr};
+  bool opened{false};
+  bool grabbing{false};
+};
+
+int captureImages(void *handle, const rclcpp::Node::SharedPtr &node,
+                  const rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr &publisher) {
+  MVCC_INTVALUE payload{};
+  const int size_result = MV_CC_GetIntValue(handle, "PayloadSize", &payload);
+  if (size_result != MV_OK || payload.nCurValue == 0) {
+    RCLCPP_ERROR(logger, "Get PayloadSize failed: 0x%x", size_result);
+    return 1;
+  }
+
+  std::vector<unsigned char> raw(payload.nCurValue);
+  std::vector<unsigned char> rgb;
+  LidarTimestamp lidar_timestamp;
+  rclcpp::executors::SingleThreadedExecutor executor;
+  executor.add_node(node);
+
+  while (rclcpp::ok()) {
+    executor.spin_some();
+    MV_FRAME_OUT_INFO_EX frame{};
+    const int frame_result = MV_CC_GetOneFrameTimeout(
+        handle, raw.data(), raw.size(), &frame, 1000);
+    if (frame_result != MV_OK) {
+      continue;
+    }
+
+    const auto receive_time = node->now();
+    const int64_t sync_timestamp = trigger_enable ? lidar_timestamp.read() : 0;
+    rgb.resize(static_cast<size_t>(frame.nWidth) * frame.nHeight * 3);
+    MV_CC_PIXEL_CONVERT_PARAM conversion{};
+    conversion.nWidth = frame.nWidth;
+    conversion.nHeight = frame.nHeight;
+    conversion.pSrcData = raw.data();
+    conversion.nSrcDataLen = frame.nFrameLen;
+    conversion.enSrcPixelType = frame.enPixelType;
+    conversion.enDstPixelType = PixelType_Gvsp_RGB8_Packed;
+    conversion.pDstBuffer = rgb.data();
+    conversion.nDstBufferSize = rgb.size();
+    const int conversion_result = MV_CC_ConvertPixelType(handle, &conversion);
+    if (conversion_result != MV_OK) {
+      RCLCPP_WARN(logger, "Pixel conversion failed: 0x%x", conversion_result);
+      continue;
+    }
+
+    cv::Mat image(frame.nHeight, frame.nWidth, CV_8UC3, rgb.data());
+    if (image_scale != 1.0) {
+      cv::resize(image, image, cv::Size(), image_scale, image_scale, cv::INTER_LINEAR);
+    }
+    std_msgs::msg::Header header;
+    header.stamp = sync_timestamp > 0 ? rclcpp::Time(sync_timestamp) : receive_time;
+    publisher->publish(*cv_bridge::CvImage(header, "rgb8", image).toImageMsg());
+  }
   return 0;
 }
 
-int main(int argc, char **argv) {
-
-  ros::init(argc, argv, "mvs_trigger");
-  std::string params_file = std::string(argv[1]);
-  ros::NodeHandle nh;
-  image_transport::ImageTransport it(nh);
-  int nRet = MV_OK;
-  void *handle = NULL;
-  ros::Rate loop_rate(10);
-  cv::FileStorage Params(params_file, cv::FileStorage::READ);
-  if (!Params.isOpened()) {
-    string msg = "Failed to open settings file at:" + params_file;
-    ROS_ERROR_STREAM(msg.c_str());
-    exit(-1);
+int runCamera(const rclcpp::Node::SharedPtr &node) {
+  const std::string params_file = node->declare_parameter<std::string>("config_file", "");
+  cv::FileStorage params(params_file, cv::FileStorage::READ);
+  if (!params.isOpened()) {
+    RCLCPP_ERROR(logger, "Failed to open settings file: %s", params_file.c_str());
+    return 1;
   }
-  trigger_enable = Params["TriggerEnable"];
-  std::string expect_serial_number = Params["SerialNumber"];
-  std::string pub_topic = Params["TopicName"];
-  int PixelFormat = Params["PixelFormat"];
+  trigger_enable = params["TriggerEnable"];
+  const std::string expect_serial_number = params["SerialNumber"];
+  const std::string topic = params["TopicName"];
+  const int pixel_format = params["PixelFormat"];
+  if (pixel_format < 0 || static_cast<size_t>(pixel_format) >= PIXEL_FORMAT.size()) {
+    RCLCPP_ERROR(logger, "Unsupported PixelFormat index: %d", pixel_format);
+    return 1;
+  }
+  const auto publisher = node->create_publisher<sensor_msgs::msg::Image>(
+      topic, rclcpp::SensorDataQoS().reliable());
 
-  pub = it.advertise(pub_topic, 1);
-  
-  const char *user_name = getlogin();
-  std::string path_for_time_stamp = "/home/" + std::string(user_name) + "/timeshare";
-  const char *shared_file_name = path_for_time_stamp.c_str();
-
-  int fd = open(shared_file_name, O_RDWR);
-
-  pointt = (time_stamp *)mmap(NULL, sizeof(time_stamp), PROT_READ | PROT_WRITE,
-                              MAP_SHARED, fd, 0);
-
-  SetupSignalHandler();
- 
+  int nRet = MV_OK;
   MV_CC_DEVICE_INFO_LIST stDeviceList;
   memset(&stDeviceList, 0, sizeof(MV_CC_DEVICE_INFO_LIST));
 
@@ -352,7 +332,7 @@ int main(int argc, char **argv) {
   {
     if (expect_serial_number.empty()) 
     {
-      ROS_ERROR("Expected serial number is empty!");
+      RCLCPP_ERROR(logger, "Expected serial number is empty!");
       return -1;
     }
     for (int i = 0; i < stDeviceList.nDeviceNum; i++) 
@@ -395,7 +375,7 @@ int main(int argc, char **argv) {
     {
       std::string msg =
           "Can not find the camera with serial number " + expect_serial_number;
-      ROS_ERROR_STREAM(msg.c_str());
+      RCLCPP_ERROR_STREAM(logger, msg.c_str());
       return -1;
     }
   }
@@ -405,7 +385,9 @@ int main(int argc, char **argv) {
   }
   
   // select device and create handle
-  nRet = MV_CC_CreateHandle(&handle, stDeviceList.pDeviceInfo[nIndex]);
+  CameraHandle camera;
+  nRet = MV_CC_CreateHandle(&camera.handle, stDeviceList.pDeviceInfo[nIndex]);
+  void *handle = camera.handle;
   if (MV_OK != nRet)
   {
     printf("MV_CC_CreateHandle fail! nRet [%x]\n", nRet);
@@ -420,22 +402,15 @@ int main(int argc, char **argv) {
     return -1;
   }
 
+  camera.opened = true;
+
   nRet = MV_CC_SetBoolValue(handle, "AcquisitionFrameRateEnable", false);
   if (MV_OK != nRet) {
     printf("set AcquisitionFrameRateEnable fail! nRet [%x]\n", nRet);
     return -1;
   }
 
-  // MVCC_INTVALUE stParam;
-  // memset(&stParam, 0, sizeof(MVCC_INTVALUE));
-  // nRet = MV_CC_GetIntValue(handle, "PayloadSize", &stParam);
-  // if (MV_OK != nRet) {
-  //   printf("Get PayloadSize fail\n");
-  //   return -1;
-  // }
-  // g_nPayloadSize = stParam.nCurValue * 3;
-
-  nRet = MV_CC_SetEnumValue(handle, "PixelFormat", PIXEL_FORMAT[PixelFormat]); // BayerRG8 0x01080009 RGB8 0x02180014 BayerRG12Packed 0x010C002B
+  nRet = MV_CC_SetEnumValue(handle, "PixelFormat", PIXEL_FORMAT[pixel_format]); // BayerRG8 0x01080009 RGB8 0x02180014 BayerRG12Packed 0x010C002B
   if (nRet != MV_OK) {
     printf("Pixel setting can't work.");
     return -1;
@@ -450,56 +425,30 @@ int main(int argc, char **argv) {
     return -1;
   }
 
-  // set trigger source
-  nRet = MV_CC_SetEnumValue(handle, "TriggerSource", MV_TRIGGER_SOURCE_LINE0);
-  if (MV_OK != nRet) {
-    printf("MV_CC_SetTriggerSource fail! nRet [%x]\n", nRet);
-    return -1;
+  if (trigger_enable) {
+    nRet = MV_CC_SetEnumValue(handle, "TriggerSource", MV_TRIGGER_SOURCE_LINE0);
+    if (nRet != MV_OK) {
+      RCLCPP_ERROR(logger, "Setting trigger source failed: 0x%x", nRet);
+      return 1;
+    }
   }
 
-  ROS_INFO("Finish all params set! Start grabbing...");
+  RCLCPP_INFO(logger, "Finish all params set! Start grabbing...");
   nRet = MV_CC_StartGrabbing(handle);
   if (MV_OK != nRet) {
     printf("Start Grabbing fail.\n");
     return -1;
   }
 
-  pthread_t nThreadID;
-  nRet = pthread_create(&nThreadID, NULL, WorkThread, handle);
-  if (nRet != 0) {
-    printf("thread create failed.ret = %d\n", nRet);
-    return -1;
-  }
+  camera.grabbing = true;
+  return captureImages(handle, node, publisher);
+}
 
-  while (!exit_flag && ros::ok()) {
-    ros::spinOnce();
-    loop_rate.sleep();
+int main(int argc, char **argv) {
+  rclcpp::init(argc, argv);
+  const int result = runCamera(std::make_shared<rclcpp::Node>("mvs_trigger"));
+  if (rclcpp::ok()) {
+    rclcpp::shutdown();
   }
-  
-  if (nThreadID) {
-    pthread_join(nThreadID, NULL);
-    ROS_INFO_STREAM("Worker thread joined.");
-  }
-
-  nRet = MV_CC_StopGrabbing(handle);
-  if (MV_OK != nRet) {
-    printf("MV_CC_StopGrabbing fail! nRet [%x]\n", nRet);
-    return -1;
-  }
-
-  nRet = MV_CC_CloseDevice(handle);
-  if (MV_OK != nRet) {
-    printf("MV_CC_CloseDevice fail! nRet [%x]\n", nRet);
-    return -1;
-  }
-
-  nRet = MV_CC_DestroyHandle(handle);
-  if (MV_OK != nRet) {
-    printf("MV_CC_DestroyHandle fail! nRet [%x]\n", nRet);
-    return -1;
-  }
-
-  munmap(pointt, sizeof(time_stamp));
-
-  return 0;
+  return result;
 }

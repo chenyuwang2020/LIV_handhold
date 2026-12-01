@@ -217,22 +217,38 @@ The guide for the electronic connections is presented as follows:
 * **Before you `roslaunch livox_ros_driver livox_lidar_msg.launch`, you can use `sudo chmod a+rw /dev/ttyUSB0` grant permissions to the USB serial port;**
 * **The default connection method in this repository directly connects to M12 without using the Livox converter. If you use the converter, you can connect STM32 PB5 (PPS signal) to the Livox converter Sync Port without converting TTL to 485 level. Refer to [Issue 19](https://github.com/xuankuzcr/LIV_handhold/issues/19) for details.**
 
-## 4. How to run the driver
-### 4.1 Prerequisites
-Download and install [MVS-2.1.2](https://connecthkuhk-my.sharepoint.com/:u:/g/personal/zhengcr_connect_hku_hk/Ed0Xq17d6udNqYn4vkR71bQBFz0z6_Kru3cz1gD95FIgrQ?e=FPvfkT) and [Livox-SDK](https://github.com/Livox-SDK/Livox-SDK).
-### 4.2 Execution Steps
-1. Launch the MVS camera driver with trigger mode:
+## 4. Record with ROS 2 Humble
+
+The recording UI, Hikrobot camera driver, and Mid-360 driver use ROS 2 Humble on
+Ubuntu 22.04. The build needs colcon, CMake, OpenCV and PCL development libraries,
+the Hikrobot MVS SDK, and Livox SDK2. The UI also uses Python 3, PyQt5,
+OpenCV, `rclpy`, and `cv_bridge`. Recording uses the `rosbag2_storage_mcap` plugin
+(`ros-humble-rosbag2-storage-mcap` on Ubuntu). Each bag directory contains an
+`.mcap` file and `metadata.yaml`.
+
+Put this repository under `src/LIV_handhold` in a colcon workspace and build
+from the workspace root:
+
 ```bash
-roslaunch mvs_ros_driver mvs_camera_trigger.launch 
+source /opt/ros/humble/setup.bash
+colcon build --merge-install
+source install/setup.bash
+ros2 launch data_record_ui record_ui.launch.py
 ```
-2. Start the Livox LiDAR driver:
-```bash
-roslaunch livox_ros_driver livox_lidar_msg.launch
-```
-3. Record sensor data:
-```bash
-rosbag record /livox/lidar /livox/imu left_camera/image
-```
+
+The build looks for MVS under `/opt/MVS` and Livox SDK2 under `/usr/local`.
+For other locations, add `--cmake-args -DMVS_ROOT=/path/to/MVS
+-DLIVOX_SDK_ROOT=/path/to/livox-sdk2` to the build command.
+
+For a different Mid-360 address, copy `livox_ros_driver2/config/MID360_config.json`
+and set the LiDAR address and local Ethernet address. Start the UI with
+`lidar_config:=/path/to/MID360_config.json`. The application writes each bag as a
+directory under `~/bags` by default. It records `/left_camera/image`,
+`/livox/lidar`, and `/livox/imu`. Camera preview can run without the LiDAR when
+external triggering is disabled.
+
+The ROS 1 Avia driver is under `livox_ros_driver` and is excluded from colcon
+discovery in the ROS 2 workspace.
 
 ## 5. Bill of materials (only for reference)
 | Item  | Pics  | Purchasing list  |

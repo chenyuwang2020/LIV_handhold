@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>X5 · 实时观测台</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main class="shell">
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark">X5<span></span></span><div><h1>实时观测台</h1><p>Insta360 · USB 数据采集</p></div></div>
+    <div class="header-right"><span class="local-tag">本机连接</span><span id="connection" class="status"><i></i><span>等待相机</span></span></div>
+  </header>
+  <div class="toolbar">
+    <div class="session"><span class="label">SESSION</span><span id="duration">00:00:00</span><span class="divider"></span><span id="firmware">等待设备信息</span></div>
+    <div class="controls"><button id="connectBtn" class="primary">连接相机</button><button id="disconnectBtn">断开</button></div>
+  </div>
+  <div id="notice" class="notice" hidden></div>
+  <section class="card capture-card" aria-label="采集参数">
+    <div class="capture-heading"><div><h2>采集参数</h2><p>选择图像模式与曝光，应用后重启预览</p></div><span id="settingsBadge" class="badge">等待连接</span></div>
+    <div class="capture-fields">
+      <label class="profile-field" for="resolution">图像模式<select id="resolution"><option value="1920x960">1920 × 960 · 自动曝光实时流</option><option value="3840x1920">3840 × 1920 · 自动曝光实时流</option><option value="2656x1328" selected>2656 × 1328 · 可控曝光预览</option></select></label>
+      <label for="captureFps">USB 帧率<select id="captureFps" disabled aria-describedby="fpsHint"><option value="30">30 fps（固定）</option></select></label>
+      <label for="exposureMode">曝光模式<select id="exposureMode"><option value="auto">自动曝光</option><option value="manual" selected>手动曝光</option></select></label>
+      <label for="shutter">曝光时间<select id="shutter"><option value="60">1/60 s · 16.67 ms</option><option value="100">1/100 s · 10 ms</option><option value="120">1/120 s · 8.33 ms</option><option value="200">1/200 s · 5 ms</option><option value="240">1/240 s · 4.17 ms</option><option value="500" selected>1/500 s · 2 ms</option><option value="1000">1/1000 s · 1 ms</option></select></label>
+      <label for="captureIso">ISO<select id="captureIso"><option value="100">100</option><option value="400" selected>400</option><option value="800">800</option><option value="1600">1600</option></select></label>
+      <button id="applySettings" class="primary">应用参数</button>
+    </div>
+    <div class="capture-feedback"><span id="settingsHint">手动曝光请选择 2656 × 1328 可控曝光预览。</span><strong id="exposureCheck">等待实际曝光</strong></div>
+    <p id="fpsHint" class="capture-note">USB 实测约 29.97 fps；改变相机录像帧率没有改变 USB 预览帧率。录制期间参数锁定。</p>
+  </section>
+  <section class="card recording-card" aria-label="本机数据录制">
+    <div class="record-top">
+      <div class="record-title"><h2>数据录制</h2><span id="recordBadge" class="badge">未录制</span><span id="recordDuration">00:00:00</span></div>
+      <div class="record-actions"><span id="diskFree">读取磁盘空间</span><button id="recordStart" class="record-start">● 开始录制</button><button id="recordStop" disabled>■ 停止录制</button></div>
+    </div>
+    <div class="record-detail"><span id="recordCounts">保存完整分辨率视频、全部 IMU 样本和时间戳</span><span id="recordResult"></span></div>
+    <div class="record-path"><span>保存位置</span><code id="recordPath">等待连接服务</code></div>
+    <p id="recordHint">开始时会短暂重启预览；停止后自动校验视频并生成逐帧索引。</p>
+  </section>
+  <section class="metrics" aria-label="实时采集指标">
+    <article><div class="metric-label">图像帧率 <span class="tiny-mark green"></span></div><div class="metric-value"><span id="fps">—</span><small>fps</small></div><div class="metric-sub"><span id="frameTotal">0</span> 帧已解码</div></article>
+    <article><div class="metric-label">IMU 采样 <span class="tiny-mark blue"></span></div><div class="metric-value"><span id="imuHz">—</span><small>Hz</small></div><div class="metric-sub"><span id="imuTotal">0</span> 条采样</div></article>
+    <article><div class="metric-label">视频传输</div><div class="metric-value"><span id="mbps">—</span><small>Mbps</small></div><div class="metric-sub" id="encoding">等待视频流</div></article>
+    <article><div class="metric-label">电池电量</div><div class="metric-value"><span id="battery">—</span><small>%</small><span class="battery-shell"><i id="batteryFill"></i></span></div><div class="metric-sub" id="powerSource">读取供电状态中</div></article>
+  </section>
+  <div class="main-grid">
+    <section class="card video-card">
+      <div class="card-head"><div><h2>实时双鱼眼</h2><span class="subtitle">保留镜头原始投影</span></div><span id="videoBadge" class="badge">等待画面</span></div>
+      <div class="view-tools"><div class="segmented" role="group" aria-label="镜头视图"><button class="active" data-view="both">双镜头</button><button data-view="front">镜头 0</button><button data-view="rear">镜头 1</button></div><div class="view-actions"><label for="rotation">显示旋转</label><select id="rotation"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select><button id="snapshotBtn" class="quiet" disabled>保存画面</button></div></div>
+      <div class="feed" id="feed"><canvas id="feedCanvas" aria-label="相机实时双鱼眼画面"></canvas><div id="feedEmpty" class="feed-empty"><span class="lens-ring"></span><strong>等待相机画面</strong><p>通过 USB 连接 X5，选择「安卓手机控制」</p></div><div class="feed-caption"><span id="lensCaption">LENS 0 <span>＋</span> LENS 1</span><span id="displayLabel">预览显示最高 15 fps</span></div></div>
+      <div class="video-footer"><span><i class="dot" id="liveDot"></i><span id="liveText">等待数据</span></span><span>图像时间 <b id="videoTs">—</b> ms</span><span>曝光 <b id="exposure">—</b> ms</span></div>
+    </section>
+    <aside class="card quality-card">
+      <div class="card-head"><div><h2>数据质量</h2><span class="subtitle">当前连接累计</span></div><span id="qualityBadge" class="badge">检测中</span></div>
+      <div class="quality-list">
+        <div><span>视频最近到达</span><strong id="videoAge">—</strong></div>
+        <div><span>IMU 最近到达</span><strong id="imuAge">—</strong></div>
+        <div><span>IMU 最大间隔</span><strong id="imuGapMax">—</strong></div>
+        <div><span>IMU 间隔 &gt; 3 ms</span><strong id="imuGaps">—</strong></div>
+        <div><span>无效图像时间戳</span><strong id="invalidTs">—</strong></div>
+        <div><span>时间戳回退</span><strong id="backwards">—</strong></div>
+        <div><span>解码错误 / 队列丢包</span><strong id="decodeErrors">—</strong></div>
+      </div>
+      <p class="quality-note">“最近到达”是距主机收到数据的时间，不是端到端延迟。</p>
+      <div class="power-note"><span class="small-label">供电观察</span><p id="powerNote">等待相机返回电源信息。</p><span id="batteryTrend">电量每 10 秒更新</span></div>
+    </aside>
+  </div>
+  <section class="imu-section">
+    <div class="section-head"><div><h2>惯性数据</h2><span>最近 10 秒 · 曲线按约 50 Hz 抽样显示</span></div><button id="freezeBtn">暂停曲线</button></div>
+    <div class="chart-grid">
+      <article class="card chart-card"><div class="chart-head"><h3>加速度 <span>SDK 原始值</span></h3><div class="legend"><span class="x">X <b id="ax">—</b></span><span class="y">Y <b id="ay">—</b></span><span class="z">Z <b id="az">—</b></span></div></div><canvas id="accelChart" aria-label="XYZ 加速度实时曲线"></canvas></article>
+      <article class="card chart-card"><div class="chart-head"><h3>角速度 <span>SDK 原始值</span></h3><div class="legend"><span class="x">X <b id="gx">—</b></span><span class="y">Y <b id="gy">—</b></span><span class="z">Z <b id="gz">—</b></span></div></div><canvas id="gyroChart" aria-label="XYZ 角速度实时曲线"></canvas></article>
+    </div>
+  </section>
+  <footer class="page-footer"><span>点击开始录制后保存到本机 · 关闭网页不会停止录制</span><span>相机时钟与主机接收时间均保留；MID360 时间偏移和外参需后续标定。</span></footer>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>

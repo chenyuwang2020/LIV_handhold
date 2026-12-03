@@ -1,0 +1,55 @@
+# Machine-specific configuration and credentials
+/config/local/
+.env
+.env.*
+!.env.example
+*.local.env
+*.pem
+*.key
+id_rsa
+id_ed25519
+
+# Captured data, previews and runtime state
+/bags/
+/recordings/
+/captures/
+/data/
+/joint-capture-*/
+*.mcap
+*.mcap.*
+*.bag
+*.db3
+*.db3-*
+*.lvx
+*.pcd
+*.ply
+capture.json
+hik-settings.json
+hik-runtime.yaml
+*.log
+*.log.*
+
+# Workspace build products, external SDKs and Python environments
+/build/
+/install/
+/log/
+/sdk/
+/SDK/
+/CameraSDK*/
+/.handhold-deps/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Editor state and local build listings (existing upstream files stay tracked)
+.idea/
+.vscode/
+*.uvguix.*
+*.map
+*.lst
+*.swp
+*.swo
+*.bak
+.DS_Store

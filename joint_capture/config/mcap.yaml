@@ -1,0 +1,4 @@
+# Chunk indexes, CRCs and the ROS 2 schemas are retained.
+compression: None
+chunkSize: 4194304
+enableDataCRC: true

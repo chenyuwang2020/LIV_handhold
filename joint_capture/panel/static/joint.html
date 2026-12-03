@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/><meta content="width=device-width,initial-scale=1" name="viewport"/>
+<title>LIV · 联合采集工作台</title>
+<link href="/static/joint.css" rel="stylesheet"/>
+</head>
+<body data-joint="true">
+<main class="shell"><header class="topbar">
+<div class="brand"><span class="brand-mark">LIV<span></span></span><div><h1>联合采集工作台</h1><p>MID360 / HIKROBOT / INSTA360 X5</p></div></div>
+<div class="header-right"><span class="status" id="connection" role="status"><i></i><span>等待相机</span></span><span class="host-label">本机采集服务</span></div>
+</header><section aria-label="设备状态" class="joint-devices">
+<article class="card" data-device="lidar"><div class="joint-device-head"><span aria-hidden="true" class="device-icon"><svg viewbox="0 0 24 24"><path d="m12 3 8 5v8l-8 5-8-5V8Z"></path><path d="m4 8 8 5 8-5M12 13v8M8 5.5l8 5"></path></svg></span><h2>Livox MID360</h2><label class="record-device" title="只控制录制内容，不影响预览"><input type="checkbox" checked data-record-device="lidar" aria-label="录制 MID360"/>录制</label><span class="badge" id="lidarBadge">检查中</span></div><span class="device-kind">激光雷达 · 点云 + IMU</span><p id="lidarInfo"></p><span class="metric-sub" id="lidarCounts"></span></article>
+<article class="card" data-device="hik"><div class="joint-device-head"><span aria-hidden="true" class="device-icon"><svg viewbox="0 0 24 24"><rect height="13" rx="3" width="18" x="3" y="6"></rect><circle cx="12" cy="12.5" r="3.5"></circle><path d="M8 6V3h8v3"></path></svg></span><h2>海康工业相机</h2><label class="record-device" title="只控制录制内容，不影响预览"><input type="checkbox" checked data-record-device="hik" aria-label="录制 海康"/>录制</label><span class="badge" id="hikBadge">检查中</span></div><span class="device-kind">工业相机 · 外部触发</span><p id="hikInfo"></p><span class="metric-sub" id="hikCounts"></span></article>
+<article class="card" data-device="x5"><div class="joint-device-head"><span aria-hidden="true" class="device-icon"><svg viewbox="0 0 24 24"><rect height="20" rx="5" width="10" x="7" y="2"></rect><circle cx="12" cy="8" r="3"></circle><path d="M10 17h4"></path></svg></span><h2>Insta360 X5</h2><label class="record-device" title="只控制录制内容，不影响预览"><input type="checkbox" checked data-record-device="x5" aria-label="录制 X5"/>录制</label><span class="badge" id="x5Badge">检查中</span></div><span class="device-kind">全景相机 · 双鱼眼 + IMU</span><p id="x5Info"></p><span class="metric-sub" id="x5Counts"></span></article>
+</section><div class="notice" hidden="" id="notice" role="alert"></div><div class="workspace-layout"><div class="workspace"><div class="workspace-toolbar"><nav aria-label="工作台页面" class="tabs" role="tablist"><button aria-controls="panel-monitor" aria-selected="true" data-tab="monitor" id="tab-monitor" role="tab">采集工作台</button><button aria-controls="panel-settings" aria-selected="false" data-tab="settings" id="tab-settings" role="tab" tabindex="-1">设备设置<span hidden="" id="settingsPending">待应用</span></button><button aria-controls="panel-diagnostics" aria-selected="false" data-tab="diagnostics" id="tab-diagnostics" role="tab" tabindex="-1">数据诊断<span hidden="" id="diagnosticAlert">!</span></button></nav><div aria-label="预览布局" class="segmented preview-switch" role="group"><button aria-pressed="true" class="active" data-focus="all">总览</button><button aria-pressed="false" data-focus="cloud">点云</button><button aria-pressed="false" data-focus="hik">海康</button><button aria-pressed="false" data-focus="x5">X5</button></div></div>
+<section aria-labelledby="tab-monitor" class="tab-panel" id="panel-monitor" role="tabpanel"><div class="monitor-grid" data-focus="all"><section class="card video-card" data-preview="x5" id="x5PreviewCard">
+<div class="card-head"><div><h2>X5 双鱼眼</h2><span class="subtitle">镜头 0 + 镜头 1</span></div><span class="badge" id="videoBadge">等待画面</span><div class="view-tools"><div aria-label="镜头视图" class="segmented" role="group"><button class="active" data-view="both">双镜头</button><button data-view="front">镜头 0</button><button data-view="rear">镜头 1</button></div><div class="view-actions"><label aria-label="显示旋转" for="rotation">显示旋转</label><select aria-label="显示旋转" id="rotation"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select><button class="quiet" disabled="" id="snapshotBtn">保存画面</button></div></div></div>
+
+<div class="feed" id="feed"><canvas aria-label="相机实时双鱼眼画面" id="feedCanvas"></canvas><div class="feed-empty" id="feedEmpty"><strong>等待相机画面</strong><p>通过 USB 连接 X5，选择「安卓手机控制」</p></div><div class="feed-caption"><span id="lensCaption">LENS 0 <span>＋</span> LENS 1</span><span id="displayLabel">预览显示最高 15 fps</span></div></div>
+<div class="video-footer"><span><i class="dot" id="liveDot"></i><span id="liveText">等待数据</span></span><span>图像时间 <b id="videoTs">—</b> ms</span><span>曝光 <b id="exposure">—</b> ms</span></div>
+</section><section class="card video-card" data-preview="hik" id="hikPreviewCard">
+<div class="card-head"><div><h2>海康画面</h2><span class="subtitle">Line0 外部触发</span></div><span class="badge" id="hikPreviewSize">等待画面</span></div>
+<div class="feed hik-feed"><img alt="海康实时画面" hidden="" id="hikPreview"/><div class="feed-empty" id="hikEmpty"><strong>等待海康画面</strong><p>连接相机并确认外部触发信号</p></div></div>
+</section><section aria-label="MID360 实时点云" class="card video-card lidar-card" data-preview="cloud" id="lidarPreview">
+<div class="card-head">
+<div><h2>MID360 点云</h2><span class="subtitle">拖拽旋转 · 滚轮缩放</span></div>
+<div class="view-actions"><span class="badge" id="cloudCount">等待点云</span><button id="cloudReset">重置视角</button></div>
+</div>
+<div class="cloud-feed">
+<canvas aria-label="实时三维点云，方向键旋转，加号和减号缩放" id="cloudCanvas" tabindex="0"></canvas>
+<div class="feed-empty" id="cloudEmpty"><strong>等待点云</strong><p id="cloudMessage"></p></div>
+</div>
+<div class="video-footer"><span id="cloudScale">视野 24 m</span><span>按反射强度着色</span></div>
+</section></div><section aria-label="实时采集指标" class="metrics">
+<article><div class="metric-label">X5 图像帧率</div><div class="metric-value"><span id="fps">—</span><small>fps</small></div><div class="metric-sub"><span id="frameTotal">0</span> 帧已解码</div></article>
+<article><div class="metric-label">X5 IMU 采样</div><div class="metric-value"><span id="imuHz">—</span><small>Hz</small></div><div class="metric-sub"><span id="imuTotal">0</span> 条采样</div></article>
+<article><div class="metric-label">X5 视频传输</div><div class="metric-value"><span id="mbps">—</span><small>Mbps</small></div><div class="metric-sub" id="encoding">等待视频流</div></article>
+<article><div class="metric-label">X5 电池电量</div><div class="metric-value"><span id="battery">—</span><small>%</small><span class="battery-shell"><i id="batteryFill"></i></span></div><div class="metric-sub" id="powerSource">读取供电状态中</div></article>
+</section></section>
+<section aria-labelledby="tab-settings" class="tab-panel" hidden="" id="panel-settings" role="tabpanel"><section aria-label="采集参数" class="card capture-card">
+<div class="device-connection"><div><h3>X5 连接</h3><div class="session-meta"><span id="firmware">等待设备信息</span><span>连接时长 </span><span id="duration">00:00:00</span></div></div><div class="controls"><button class="primary" disabled="" id="connectBtn">连接 X5</button><button disabled="" id="disconnectBtn">断开 X5</button></div></div><div class="capture-heading"><div><h2>X5 曝光</h2><p>应用参数会重新连接 X5</p></div><span class="badge" id="settingsBadge">等待连接</span></div>
+<div class="capture-fields">
+<label class="fixed-field" for="resolution">图像模式<select disabled="" id="resolution"><option selected="" value="2656x1328">2656 × 1328 · 可控曝光预览</option></select></label>
+<label class="fixed-field" for="captureFps">USB 帧率<select aria-describedby="fpsHint" disabled="" id="captureFps"><option value="30">30 fps（固定）</option></select></label>
+<label for="exposureMode">曝光模式<select disabled="" id="exposureMode"><option value="auto">自动曝光</option><option selected="" value="manual">手动曝光</option></select></label>
+<label for="shutter">曝光时间<select disabled="" id="shutter"><option value="60">1/60 s · 16.67 ms</option><option value="100">1/100 s · 10 ms</option><option value="120">1/120 s · 8.33 ms</option><option value="200">1/200 s · 5 ms</option><option value="240">1/240 s · 4.17 ms</option><option selected="" value="500">1/500 s · 2 ms</option><option value="1000">1/1000 s · 1 ms</option></select></label>
+<label for="captureIso">ISO<select disabled="" id="captureIso"><option value="100">100</option><option selected="" value="400">400</option><option value="800">800</option><option value="1600">1600</option></select></label>
+<button class="primary" disabled="" id="applySettings">应用参数</button>
+<button disabled="" id="resetX5Settings" type="button">还原修改</button></div>
+<div class="capture-feedback"><span id="settingsHint">手动曝光请选择 2656 × 1328 可控曝光预览。</span><strong id="exposureCheck">等待实际曝光</strong></div>
+<p class="capture-note" id="fpsHint">固定 2656 × 1328 · 约 30 fps · 录制期间参数锁定</p>
+</section><section aria-label="海康采集参数" class="card capture-card">
+<div class="capture-heading"><div><h2>海康参数</h2><p>停录时应用，海康预览会短暂重连</p></div><span class="badge" id="hikSettingsBadge">等待读回</span></div>
+<form class="capture-fields hik-fields" id="hikSettings">
+<label>曝光模式<select disabled="" name="ExposureAutoMode"><option value="0">手动</option><option value="1">自动一次</option><option value="2">连续自动</option></select></label>
+<label>曝光时间（µs）<input disabled="" max="1000000" min="1" name="ExposureTime" required="" step="1" type="number"/></label>
+<label>自动曝光下限（µs）<input disabled="" max="1000000" min="1" name="AutoExposureTimeLower" required="" step="1" type="number"/></label>
+<label>自动曝光上限（µs）<input disabled="" max="1000000" min="1" name="AutoExposureTimeUpper" required="" step="1" type="number"/></label>
+<label>增益模式<select disabled="" name="GainAuto"><option value="0">手动</option><option value="1">自动一次</option><option value="2">连续自动</option></select></label>
+<label>增益（dB）<input disabled="" max="25" min="0" name="Gain" required="" step="any" type="number"/></label>
+<label>Gamma<input disabled="" max="25" min="0" name="Gamma" required="" step="any" type="number"/></label>
+<label>图像缩放<input disabled="" max="1" min="0.1" name="image_scale" required="" step="any" type="number"/></label>
+<button class="primary" disabled="" id="applyHikSettings" type="submit">应用海康参数</button>
+<button disabled="" id="resetHikSettings" type="button">还原修改</button></form>
+<div class="capture-feedback"><span id="hikSettingsActual"></span><strong id="hikSettingsFeedback" role="status"></strong></div>
+</section></section>
+<section aria-labelledby="tab-diagnostics" class="tab-panel" hidden="" id="panel-diagnostics" role="tabpanel"><aside class="card quality-card">
+<div class="card-head"><div><h2>数据质量</h2><span class="subtitle">当前连接累计</span></div><span class="badge" id="qualityBadge">检测中</span></div>
+<div class="quality-list">
+<div><span>视频最近到达</span><strong id="videoAge">—</strong></div>
+<div><span>IMU 最近到达</span><strong id="imuAge">—</strong></div>
+<div><span>IMU 最大间隔</span><strong id="imuGapMax">—</strong></div>
+<div><span>IMU 间隔 &gt; 3 ms</span><strong id="imuGaps">—</strong></div>
+<div><span>无效图像时间戳</span><strong id="invalidTs">—</strong></div>
+<div><span>时间戳回退</span><strong id="backwards">—</strong></div>
+<div><span>预览解码错误 / 预览丢包</span><strong id="decodeErrors">—</strong></div>
+</div>
+
+
+ <button aria-haspopup="dialog" class="text-button" id="showPowerDetails" type="button">供电与指标说明</button></aside><section class="imu-section">
+<div class="section-head"><div><h2>惯性数据</h2><span>最近 10 秒 · 曲线按约 50 Hz 抽样显示</span></div><button id="freezeBtn">暂停曲线</button></div>
+<div class="chart-grid">
+<article class="card chart-card"><div class="chart-head"><h3>加速度 <span>SDK 原始值</span></h3><div class="legend"><span class="x">X <b id="ax">—</b></span><span class="y">Y <b id="ay">—</b></span><span class="z">Z <b id="az">—</b></span></div></div><canvas aria-label="XYZ 加速度实时曲线" id="accelChart"></canvas></article>
+<article class="card chart-card"><div class="chart-head"><h3>角速度 <span>SDK 原始值</span></h3><div class="legend"><span class="x">X <b id="gx">—</b></span><span class="y">Y <b id="gy">—</b></span><span class="z">Z <b id="gz">—</b></span></div></div><canvas aria-label="XYZ 角速度实时曲线" id="gyroChart"></canvas></article>
+</div>
+</section></section></div></div><aside aria-label="录制控制" class="record-sidebar"><section aria-label="联合录制" class="card recording-card"><div class="record-summary"><div class="record-heading"><div><span class="eyebrow">SESSION / MCAP</span><h2>联合录制</h2></div><span class="badge" id="recordBadge">未录制</span></div><div class="record-clock"><span id="recordDuration">00:00:00</span><span id="recordTimeLabel">本次录制时长</span></div></div><div class="record-operations"><div class="record-actions"><button aria-describedby="startReason" class="record-start" disabled="" id="recordStart"><span aria-hidden="true">●</span> 开始录制</button><button aria-describedby="recordHint" disabled="" id="recordStop"><span aria-hidden="true">■</span> 停止录制</button></div><div class="record-guide"><strong id="startReason" role="status">正在连接采集服务</strong><p id="recordHint">等待设备状态</p></div></div><div class="record-meta"><div class="storage"><div class="section-label">保存到本机<span id="diskFree">读取磁盘空间</span></div><code id="recordPath">等待连接服务</code><button class="text-button" disabled="" id="copyPath">复制路径</button><span id="copyFeedback" role="status"></span></div><div class="record-more"><button aria-haspopup="dialog" class="text-button" id="showRecordDetails" type="button">录制检查与明细 <span id="readySummary">0 / 4</span></button><span id="recordCompactResult" role="status"></span></div></div></section></aside><footer class="page-footer"><span>预览调整不影响录制 · 关闭网页不会停止录制</span><span>MCAP 保存在本机 · 停止后等待「已保存」</span></footer><dialog aria-labelledby="recordDialogTitle" id="recordDialog"><div class="dialog-head"><h2 id="recordDialogTitle">录制检查与明细</h2><button data-close-dialog="recordDialog" type="button">关闭</button></div><div class="dialog-content"><div class="readiness"><div class="section-label">录制前检查<span id="readyCount">0 / 4</span></div><ul><li id="readyLidar"><span class="check-mark">—</span><span>MID360 点云与 IMU</span></li><li id="readyHik"><span class="check-mark">—</span><span>海康图像与同步</span></li><li id="readyX5"><span class="check-mark">—</span><span>X5 视频与 IMU</span></li><li id="readyExposure"><span class="check-mark">—</span><span>X5 曝光核验</span></li></ul></div><section class="record-details"><h3 id="recordDetailsLabel">本次录制数据</h3><p id="recordCounts">等待所选设备数据</p><p id="recordResult"></p></section><p class="record-footnote">关闭网页不会停止录制。停止后等待「已保存」再退出服务。</p></div></dialog><dialog aria-labelledby="powerDialogTitle" id="powerDialog"><div class="dialog-head"><h2 id="powerDialogTitle">供电与指标说明</h2><button data-close-dialog="powerDialog" type="button">关闭</button></div><div class="dialog-content"><p class="quality-note">“最近到达”是距主机收到数据的时间，不是端到端延迟。</p><div class="power-note"><span class="small-label">供电观察</span><p id="powerNote">等待相机返回电源信息。</p><span id="batteryTrend">电量每 10 秒更新</span></div></div></dialog></main>
+<script src="/static/joint-tools.js"></script>
+<script src="/static/app.js"></script>
+<script src="/static/joint-workspace.js"></script></body>
+</html>

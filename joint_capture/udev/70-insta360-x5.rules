@@ -1,0 +1,2 @@
+# X5 Android-control USB interface. The local user belongs to plugdev.
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="2e1a", ATTR{idProduct}=="0002", MODE="0660", GROUP="plugdev"

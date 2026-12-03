@@ -1,49 +1,31 @@
-cmake_minimum_required(VERSION 3.0.2)
+cmake_minimum_required(VERSION 3.8)
 project(mvs_ros_driver)
-set(cv_bridge_DIR /usr/local/share/cv_bridge/cmake) 
 
-add_compile_options(-std=c++14)
+find_package(ament_cmake REQUIRED)
+find_package(cv_bridge REQUIRED)
+find_package(OpenCV REQUIRED COMPONENTS core imgproc)
+find_package(rclcpp REQUIRED)
+find_package(sensor_msgs REQUIRED)
+find_package(std_msgs REQUIRED)
 
-if(CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "aarch64")
-  LINK_DIRECTORIES(/opt/MVS/lib/aarch64/)
-  message(STATUS "Running on arrch64")
-elseif(CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "x86_64")
-  LINK_DIRECTORIES(/opt/MVS/lib/64/)
-  message(STATUS "Running on x86_64")
-endif()
-
-find_package(catkin REQUIRED COMPONENTS
-  cv_bridge
-  image_transport
-  roscpp
-  rospy
-  sensor_msgs
-  std_msgs
-  rosbag
-)
-find_package(OpenCV)
-find_package(PCL REQUIRED)
-
-catkin_package(
- CATKIN_DEPENDS roscpp rospy std_msgs
-)
-
-include_directories(
-  /opt/MVS/include
-  ${catkin_INCLUDE_DIRS}
-  ${OpenCV_INCLUDE_DIRS}
-  ${PCL_INCLUDE_DIRS}
-)
-
-link_directories(
-  ${catkin_LIB_DIRS}
-)
+set(MVS_ROOT "/opt/MVS" CACHE PATH "Hikrobot MVS SDK root")
+find_path(MVS_INCLUDE_DIR NAMES MvCameraControl.h
+  HINTS "${MVS_ROOT}/include" REQUIRED)
+find_library(MVS_CAMERA_LIBRARY NAMES MvCameraControl
+  HINTS "${MVS_ROOT}/lib/64" "${MVS_ROOT}/lib/aarch64" "${MVS_ROOT}/lib" REQUIRED)
+get_filename_component(MVS_LIBRARY_DIR "${MVS_CAMERA_LIBRARY}" DIRECTORY)
 
 add_executable(grabImgWithTrigger src/grab_trigger.cpp)
+target_compile_features(grabImgWithTrigger PRIVATE cxx_std_17)
+target_include_directories(grabImgWithTrigger PRIVATE ${MVS_INCLUDE_DIR})
+target_link_libraries(grabImgWithTrigger ${OpenCV_LIBS} ${MVS_CAMERA_LIBRARY})
+ament_target_dependencies(grabImgWithTrigger cv_bridge rclcpp sensor_msgs std_msgs)
+set_target_properties(grabImgWithTrigger PROPERTIES INSTALL_RPATH "${MVS_LIBRARY_DIR}")
 
-target_link_libraries(
-  grabImgWithTrigger
-  ${catkin_LIBRARIES}
-  ${OpenCV_LIBS}
-  MvCameraControl
-)
+install(TARGETS grabImgWithTrigger DESTINATION lib/${PROJECT_NAME})
+install(DIRECTORY config DESTINATION share/${PROJECT_NAME})
+install(DIRECTORY launch DESTINATION share/${PROJECT_NAME}
+  FILES_MATCHING PATTERN "*.launch.py")
+
+ament_environment_hooks("${CMAKE_CURRENT_SOURCE_DIR}/env/mvs_sdk.dsv.in")
+ament_package()

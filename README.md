@@ -1,265 +1,135 @@
-# [LiDAR_Inertial_Visual_Handhold](https://zhuanlan.zhihu.com/p/670136001)
+# LIV_handhold · ROS 2 采集工作台
 
-### News
-* **Apr. 04, 2025** - Add support for multiple cameras.
-* **Mar. 24, 2025** - Open-sourced the UAV platform with hard-sync LIV sensors used in [FAST-LIVO2](https://github.com/hku-mars/FAST-LIVO2). 🎉
-* **Oct. 27, 2024** - Add modified `livox_ros_driver2` with time sync support for Mid360.
-* **Oct. 11, 2024** - Add support for other pixel formats besides RGB8 (e.g., BayerRG8, BayerRG12Packed).
-* **Oct. 03, 2024** - Add ARM support, fix `mvs_ros_driver` startup and shutdown bug, remove the SerialNumber dependency, resolve the auto-exposure mode switching issue, and add a TriggerEnable interface to allow testing the camera without the PPS signal.
-* **Jul. 15, 2024** - Fix the bug related to LiDAR (IMU) timestamp compensation in the `livox_ros_driver`, remove the dynamic library dependency from `mvs_ros_driver`, and enable this synchronization scheme to use the official `livox_sdk`.
-* **Jun. 28, 2024** - Update reproduction videos and some important notes.
-* **May. 27, 2024** - Fix a bug in the calculation of the synthetic GPRMC timestamp, which could cause timestamp rollback. Additionally, we add checksum verification for GPRMC.
-* **May. 20, 2024** - According to Livox Avia's pin requirements, we convert PPS TTL level to RS485 level and supplement it with more detailed electronic connection and material list.
+在本机网页中预览、控制并录制 **Livox MID360、海康工业相机和 Insta360 X5**。三种设备默认全部录制，也可勾选其中一种或两种；每次采集保存为一个 ROS 2 MCAP 数据包。
 
-📬 For further assistance or inquiries, please feel free to contact Chunran Zheng at zhengcr@connect.hku.hk.
+MID360 与海康沿用硬件同步方案；X5 保存双鱼眼编码视频、IMU 和曝光时间戳，与其他设备的时间对齐由后处理完成。
 
-## 1. Introduction
-This repository provides the **CAD files** (with suffix “\*.SLDPRT and \*.SLDASM”) for **our handheld and uav-mounted devices**, which can be opened and edited with [*Solidworks*](https://www.solidworks.com). All of the modules are suitable for printing with [*FDM (Fused Deposition Modeling)*](https://en.wikipedia.org/wiki/Fused_filament_fabrication). In addition, we have also open-sourced our **hardware synchronization scheme**, as well as the **STM32 source code** and **hardware wiring configuration** instructions.
+![三设备联合采集数据流：设备 → ROS 2 话题 → 勾选录制 → 本机 MCAP](docs/images/pipeline.png)
 
-<div align="center">
-<img src="./pics/cover.jpg"  width="100.0%" />
-</div>
+## 环境准备
 
-## 2. Relevant guidance video 
+Ubuntu 22.04 x86_64、[ROS 2 Humble](https://docs.ros.org/en/humble/Installation/Ubuntu-Install-Debs.html)。已验证 Insta360 CameraSDK 2.1.1.1、X5 固件 v1.10.7、海康 MV-CU013-A0UC。以下命令使用 Bash。
 
-Thanks to the Bilibili uploader [GundaSmart](https://space.bilibili.com/687639149?spm_id_from=333.788.0.0) for making a detailed reproduction video. Everyone can follow the video to reproduce it. His sensor configuration includes a MID360 and a Hikvision pinhole camera.
+先安装 ROS 2 和三个 SDK，再安装构建依赖；`build_joint.sh` 只准备 Python 环境并编译，不安装系统软件或 SDK。
 
-[FAST-LIVO Reproduction (Part 1)](https://www.bilibili.com/video/BV1T142197ci/?share_source=copy_web&vd_source=f77407286e8f0ee71b845d76498ada9d)
-
-[FAST-LIVO Reproduction (Part 2)](https://www.bilibili.com/video/BV14T421X7m9/?share_source=copy_web&vd_source=f77407286e8f0ee71b845d76498ada9d)
-
-[FAST-LIVO Reproduction (Part 3)](https://www.bilibili.com/video/BV16E42137ru/?share_source=copy_web&vd_source=f77407286e8f0ee71b845d76498ada9d)
-
-[FAST-LIVO Reproduction (Part 4)](https://www.bilibili.com/video/BV1Yb421i7xK/?share_source=copy_web&vd_source=f77407286e8f0ee71b845d76498ada9d)
-
-[FAST-LIVO Reproduction (Part 5)](https://www.bilibili.com/video/BV1Jz421b7px/?share_source=copy_web&vd_source=f77407286e8f0ee71b845d76498ada9d)
-
-## 3. Guide to installation
-### 3.1 Root directory
-
-    ├── handhold_cad/ - CAD source files for Handheld device
-    │   ├── ...
-    ├── drone_cad/ - CAD source files for UAV device
-    │   ├── ...
-    ├── livox_ros_driver/ - Livox LiDAR ROS driver
-    │   ├── ...
-    ├── mvs_ros_driver/ - Camera driver
-    │   ├── ...
-    └── stm32_timersync-open/ - Embedded engineering folder
-    │   ├── USER/ - Main functionality folder
-    │   ├── ...
-    └── README.md - Project homepage document
-    └── ...
-
-### 3.2 Assembly instruction
-
-The assembly instructions are demonstrated in the GIFs below. Each module is clearly labeled corresponding to the name of its STL file.
-
-<p align="center">
-  <img src="./pics/1.gif" alt="1" width="48%">
-  <img src="./pics/2.gif" alt="2" width="48%">
-</p>
-
-### 3.3 Electronic connection
-The guide for the electronic connections is presented as follows:
-
-<table>
-  <tr>
-    <th>Livox AVIA LiDAR M12</th>
-    <th>Peripheral Function</th>
-    <th>Diagram</th>
-  </tr>
-  <tr>
-    <td>PIN 1</td>
-    <td>Power: +</td>
-    <td rowspan="8" align="center">
-      <img src="./pics/12PIN.jpg" alt="Diagram" width="38%"><br>
-      <span style="display: block; text-align: center;">AVIA 12-Pin Interface, top: male bottom: female</span>
-    </td>
-  </tr>
-  <tr>
-    <td>PIN 2</td>
-    <td>Ground</td>
-  </tr>
-  <tr>
-    <td>PIN 7</td>
-    <td>Ethernet: RX-</td>
-  </tr>
-  <tr>
-    <td>PIN 6</td>
-    <td>Ethernet: RX+</td>
-  </tr>
-  <tr>
-    <td>PIN 5</td>
-    <td>Ethernet: TX-</td>
-  </tr>
-  <tr>
-    <td>PIN 4</td>
-    <td>Ethernet: TX+</td>
-  </tr>
-  <tr>
-    <td>PIN 11 (Sync-)</td>
-    <td>RS485_Output B-</td>
-  </tr>
-  <tr>
-    <td>PIN 12 (Sync+)</td>
-    <td>RS485_Output A+</td>
-  </tr>
-</table>
-
-<table>
-  <tr>
-    <th>MVS Camera 6PIN</th>
-    <th>Name</th>
-    <th>I/O Type</th>
-    <th>Description</th>
-    <th>Peripheral Function</th>
-    <th>Diagram</th>
-  </tr>
-  <tr>
-    <td>PIN 1</td>
-    <td>DC_PWR</td>
-    <td>--</td>
-    <td>Power Supply</td>
-    <td></td>
-    <td rowspan="8" style="text-align: center;">
-      <img src="./pics/6PIN.jpg" alt="Diagram" style="width: auto; height: auto; max-width: 100%;"><br>
-      <span style="display: block; text-align: center;">MVS Camera 6-Pin Interface</span>
-    </td>
-  </tr>
-  <tr>
-    <td>PIN 2</td>
-    <td>OPTO_IN</td>
-    <td>Line 0+</td>
-    <td>Optical Isolation Input</td>
-    <td>STM32 PA1</td>
-  </tr>
-  <tr>
-    <td>PIN 3</td>
-    <td>GPIO</td>
-    <td>Line 2+</td>
-    <td>General Purpose Input/Output</td>
-    <td></td>
-  </tr>
-  <tr>
-    <td>PIN 4</td>
-    <td>OPTO_OUT</td>
-    <td>Line 1+</td>
-    <td>Optical Isolation Output</td>
-    <td></td>
-  </tr>
-  <tr>
-    <td>PIN 5</td>
-    <td>OPTO_GND</td>
-    <td>Line 0- / 1-</td>
-    <td>Optical Isolation Ground</td>
-    <td>STM32 GND</td>
-  </tr>
-  <tr>
-    <td>PIN 6</td>
-    <td>GND</td>
-    <td>Line 2-</td>
-    <td>Ground</td>
-    <td></td>
-  </tr>
-</table>
-<table>
-  <tr>
-    <th>STM32</th>
-    <th>Peripheral Function</th>
-  </tr>
-  <tr>
-    <td>PA1</td>
-    <td>MVS camera PIN2 (OPTO_IN)</td>
-  </tr>
-  <tr>
-    <td>PB5</td>
-    <td>RS485_Input (TXD)</td>
-  </tr>
-  <tr>
-    <td>PA9</td>
-    <td>TTL2USB (RXD)</td>
-  </tr>
-  <tr>
-    <td>VCC</td>
-    <td>RS485_Input (VCC) | TTL2USB (VCC)</td>
-  </tr>
-  <tr>
-    <td>GND</td>
-    <td>RS485_Input (GND) | TTL2USB (GND) | MVS camera PIN5 (GND)</td>
-  </tr>
-</table>
-
-
-<table>
-  <tr>
-    <th>RS485</th>
-    <th>Peripheral Function</th>
-  </tr>
-  <tr>
-    <td>RS485_Output A+</td>
-    <td>LiDAR M12 PIN12 (Sync+)</td>
-  </tr>
-  <tr>
-    <td>RS485_Output B-</td>
-    <td>LiDAR M12 PIN11 (Sync-)</td>
-  </tr>
-  <tr>
-    <td>RS485_Output (GND)</td>
-    <td>LiDAR M12 PIN2 (GND)</td>
-  </tr>
-</table>
-
-**🔥 IMPORTANT:**
-* **STM32 PB5 (PPS signal) is converted from TTL to RS-485, resulting in RS485_Output A+ and RS485_Output B-;**
-* **STM32 TXD (GPRMC) is converted from TTL to USB and sent to the PC;** 
-* **If you are using the Mid360, you can directly connect STM32 PB5 to LiDAR M12 pps interface;**
-* **Before you `roslaunch livox_ros_driver livox_lidar_msg.launch`, you can use `sudo chmod a+rw /dev/ttyUSB0` grant permissions to the USB serial port;**
-* **The default connection method in this repository directly connects to M12 without using the Livox converter. If you use the converter, you can connect STM32 PB5 (PPS signal) to the Livox converter Sync Port without converting TTL to 485 level. Refer to [Issue 19](https://github.com/xuankuzcr/LIV_handhold/issues/19) for details.**
-
-## 4. How to run the driver
-### 4.1 Prerequisites
-Download and install [MVS-2.1.2](https://connecthkuhk-my.sharepoint.com/:u:/g/personal/zhengcr_connect_hku_hk/Ed0Xq17d6udNqYn4vkR71bQBFz0z6_Kru3cz1gD95FIgrQ?e=FPvfkT) and [Livox-SDK](https://github.com/Livox-SDK/Livox-SDK).
-### 4.2 Execution Steps
-1. Launch the MVS camera driver with trigger mode:
 ```bash
-roslaunch mvs_ros_driver mvs_camera_trigger.launch 
+sudo apt update
+sudo apt install git build-essential cmake pkg-config python3-colcon-common-extensions \
+  python3-venv libavcodec-dev libavutil-dev libswscale-dev libopencv-dev libpcl-dev libapr1-dev \
+  ros-humble-ament-cmake-auto ros-humble-ament-lint-auto ros-humble-ament-lint-common \
+  ros-humble-cv-bridge ros-humble-pcl-conversions ros-humble-rosidl-default-generators \
+  ros-humble-rosbag2 ros-humble-rosbag2-cpp ros-humble-rosbag2-py \
+  ros-humble-rosbag2-storage-mcap ros-humble-ros2launch
 ```
-2. Start the Livox LiDAR driver:
+
+- **Livox SDK2**：按[官方说明](https://github.com/Livox-SDK/Livox-SDK2#installation)编译安装，默认前缀 `/usr/local`。
+- **海康 MVS**：从[官网下载](https://www.hikrobotics.com/en/machinevision/service/download/) Linux x86_64 SDK，按随包说明安装，默认目录 `/opt/MVS`。
+- **Insta360 CameraSDK**：从[开发者平台](https://www.insta360.com/developer/home)申请 Linux x86_64 SDK，解压到仓库外。默认目录 `~/sdk/CameraSDK`，其中应包含 `include/camera/camera.h` 和 `lib/libCameraSDK.so`。
+
+## 获取与编译
+
+自己创建工作空间的 `src`，将项目放入其中。工作空间可换名字，保持以下结构：
+
+```text
+handhold_ws/
+├── src/
+│   └── LIV_handhold/
+│       ├── build_joint.sh       # 准备 Python 环境并编译
+│       ├── run_joint_panel.sh   # 启动采集面板
+│       └── config/local/       # 自动生成的本机配置，Git 忽略
+├── build/                      # 编译生成
+├── install/                    # 编译生成
+└── log/                        # 编译生成
+```
+
 ```bash
-roslaunch livox_ros_driver livox_lidar_msg.launch
+mkdir -p ~/handhold_ws/src
+git clone -b feat.ros2 https://github.com/chenyuwang2020/LIV_handhold.git ~/handhold_ws/src/LIV_handhold
+cd ~/handhold_ws/src/LIV_handhold
+./build_joint.sh
 ```
-3. Record sensor data:
+
+SDK 不在默认位置时，在首次编译前指定实际路径；以后编译会复用已缓存的路径：
+
 ```bash
-rosbag record /livox/lidar /livox/imu left_camera/image
+export INSTA360_SDK_DIR=/实际路径/CameraSDK
+export MVS_ROOT=/实际路径/MVS
+export LIVOX_SDK_ROOT=/实际路径/livox-sdk2
+./build_joint.sh
 ```
 
-## 5. Bill of materials (only for reference)
-| Item  | Pics  | Purchasing list  |
-| :------------: | :------------: | :------------: |
-| Livox Avia LiDAR  | <img src="./pics/livox_avia.png" width=20%  /> | [Livox Avia](https://store.dji.com/hk-en/product/livox-avia) |
-| CMOS | <img src="./pics/cmos.jpg" width=20%  /> | [MV-CA013-21UC ](https://www.hikrobotics.com/en/machinevision/productdetail?id=1314&pageNumber=1&pageSize=50) |
-| Camera Len | <img src="./pics/len.jpg" width=20%  /> | [ MVL-HF0628M-6MPE](https://m.tb.cn/h.gXmtLRX2UYzGDzH?tk=hIS7WGPOY0y) |
-| STM32 | <img src="./pics/stm32.jpg" width=25%  /> | [STM32F103C8T6](https://m.tb.cn/h.ggkS9Kp?tk=orRfWz6M784) |
-| Screen | <img src="./pics/screen.jpg" width=25%  /> | [IPS Screen 10''](https://m.tb.cn/h.ggkhQ7e?tk=LntBWz6mHDL) |
-| Battery | <img src="./pics/battery.jpg" width=30%  /> | [4800mah](https://m.tb.cn/h.g5vJI7a?tk=ofKdWz6OYQm) |
-| TTL to USB | <img src="./pics/usb.jpg" width=30%  /> | [TTL to USB](https://m.tb.cn/h.gWzMxzBSkhSqkH3?tk=N1j3WEzIP9u) |
-| TTL to 485 | <img src="./pics/485.jpg" width=30%  /> | [TTL to 485](https://m.tb.cn/h.g3SEkso?tk=eER4WEzFYmP) |
+脚本自动定位工作空间，只编译联录所需的四个 ROS 2 包，并将 Flask 安装到 `~/.local/share/liv_handhold/venv`（遵循 `XDG_DATA_HOME`）。无需手动 source 环境或构建网页。
 
-## 6. Alternative UAV Platform 
+首次运行会从通用模板生成 `config/local/`，重复编译或启动不会覆盖已有配置。网卡、设备地址及序列号只填写在这里；可将 SDK 路径和保存目录写入其中的 `panel.env`，启动时显式设置的环境变量优先。该目录已由 `.gitignore` 排除，也不会安装进 ROS 包。
 
-For detailed equipment drawings, refer to the [drone_cad](https://github.com/xuankuzcr/LIV_handhold/tree/main/drone_cad) folder.
-<div align="center">
-<img src="./pics/uav.jpg"  width="100.0%" />
-</div>
+## 设备准备（首次配置）
 
-## 7. License
-The source code is released under [GPLv3](http://www.gnu.org/licenses/) license. 
+- **MID360**：连接网线与电源。[官方出厂地址](https://dl.djicdn.com/downloads/Livox/Mid-360/QSG/Livox_Mid-360_Quick_Start_Guide_multi.pdf)为 `192.168.1.1XX`，`XX` 是序列号最后两位；若已改过 IP，以设备实际设置为准。在 `config/local/mid360.json` 中将 `lidar_configs` 的 `ip` 改为实际地址，模板中的 `192.168.1.100` 仅为示例。将电脑对应网卡设为 `192.168.1.50/24`；若更换电脑地址，同步修改 `host_net_info` 中各 IP。用 `ip -br link` 查看网卡名，填入 `config/local/panel.env` 的 `JOINT_LIDAR_INTERFACE`。
+- **海康**：通过 USB 连接并接入 Line0 外部触发；同步电路按[原项目接线教程](https://github.com/xuankuzcr/LIV_handhold#33-electronic-connection)搭建。`config/local/hik_trigger.yaml` 默认使用 BayerGB8、640×512 输出，其他型号在本机配置中调整像素格式；单相机可留空 `SerialNumber`，需要指定设备时仅在本机配置填写序列号。曝光和增益可在面板设置。
+- **X5**：通过 USB 连接，在相机上选择「安卓手机控制」。使用 2656×1328 双鱼眼、约 30 fps，默认手动曝光 1/500 s、ISO 400。
 
-If you use any code of this repo in your academic research, it will be **very appreciated** if you can cite any of our following papers:
+首次使用 X5，在项目目录配置 USB 权限：
 
+```bash
+sudo install -m 644 joint_capture/udev/70-insta360-x5.rules /etc/udev/rules.d/
+sudo usermod -aG plugdev "$USER"
+sudo udevadm control --reload-rules
 ```
-[1] Zheng, Chunran, et al. "FAST-LIVO2: Fast, Direct LiDAR-Inertial-Visual Odometry." 
-[2] Zheng, Chunran, et al. "FAST-LIVO: Fast and Tightly-coupled Sparse-Direct LiDAR-Inertial-Visual Odometry." 
-[3] Hong, Sheng, et al. "Rollvox: real-time and high-quality LiDAR colorization with rolling shutter camera." 
+
+重新登录使用户组生效，再插拔 X5。日常采集使用普通用户运行。
+
+## 启动与录制
+
+在项目目录执行：
+
+```bash
+./run_joint_panel.sh
 ```
+
+用本机浏览器打开 [http://127.0.0.1:8765](http://127.0.0.1:8765)。面板会自动启动驱动、预览与录制服务。
+
+![联合采集面板，使用模拟图像、点云和状态指标](docs/images/panel-demo.jpg)
+
+*面板示意：图像、点云和状态指标均为模拟数据。*
+
+1. 在顶部设备卡片勾选「录制」，默认全部选中。未勾选设备不写入文件、不阻止录制，连接后仍可预览。
+2. 等待所选设备就绪，按需在「设备设置」中修改并应用参数，再点击「开始录制」。
+3. 点击「停止录制」，等待「已保存」；「录制检查与明细」显示消息计数和校验结果。
+
+同时选择 MID360 与海康时检查共享时间戳；选择 X5 时检查曝光并等待关键帧。海康仍需外部触发，取消勾选 MID360 不会改变接线或采集模式。录制与保存期间锁定选择和设备参数，预览视角不影响数据。
+
+录制期间保持启动终端运行；关闭网页不会停止录制。退出服务前先停止录制并等待保存完成。首次部署或修改代码后运行 `./build_joint.sh`；修改 `config/local/` 后只需重启面板，日常直接运行 `./run_joint_panel.sh`。
+
+## 数据保存
+
+默认保存到本机 `~/bags/joint`。在启动前设置 `JOINT_BAG_DIR` 可更换根目录，目录需可写：
+
+```bash
+JOINT_BAG_DIR=/data/captures ./run_joint_panel.sh
+```
+
+每次录制自动建立独立目录，名称使用**本机时间：年-月-日_时-分-秒_毫秒**。同名时追加序号，旧文件不会覆盖：
+
+```text
+~/bags/joint/
+└── joint_2026-12-03_14-30-05_123/
+    ├── joint_2026-12-03_14-30-05_123_0.mcap   # 所选设备的数据；0 为分段序号
+    ├── metadata.yaml                        # ROS 2 数据包元信息
+    └── capture.json                         # 所选设备、消息计数与校验结果
+```
+
+查看某次数据包：
+
+```bash
+source /opt/ros/humble/setup.bash
+source ~/handhold_ws/install/local_setup.bash
+ros2 bag info /path/to/recording
+```
+
+话题定义与 X5 视频导出见 [数据说明](joint_capture/README.md#录制和读回)。
+
+录制数据、日志、SDK 和本机配置不提交到仓库，`.gitignore` 已排除常用目录及采集文件格式。仓库中的 `joint_capture/config/` 与 `config/panel.env.example` 仅保留通用模板。
+
+## 来源
+
+基于 [LIV_handhold](https://github.com/xuankuzcr/LIV_handhold) 扩展，硬件装配与接线参考原项目。许可证见 [LICENSE](LICENSE)。
